@@ -41,6 +41,8 @@ set(UNIT_TEST_FILES
     platform/PlatformTests.cpp
     syncs/control/MegaIgnoreManagerTests.cpp
     syncs/control/SyncControllerTests.cpp
+    stalled_issues/IgnoredStalledIssueTests.cpp
+    syncs/MegaIgnoreManagerTests.cpp
     syncs/MegaIgnoreRulesTests.cpp
 )
 
