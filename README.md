@@ -22,6 +22,10 @@ It installs alongside official MEGAsync rather than replacing it. The binary is 
 settings live in `%LOCALAPPDATA%\Mega Limited\MEGAsyncX`, and the shell pipe is renamed, so neither
 app can read or clobber the other's configuration.
 
+The version number follows the upstream MEGAsync release this fork has been checked against,
+currently **6.7.1**. See [Upstream base](#upstream-base) for what that includes and what was left
+out on purpose.
+
 The upstream MEGA Limited Code Licence still applies. See [LICENCE.md](LICENCE.md), and
 [CREDITS.md](CREDITS.md) for third-party libraries.
 
@@ -37,7 +41,7 @@ want a confirmation before every switch and before adding an account. The switch
 duplicate emails and shows the state in the tray tooltip:
 
 ```
-MEGAsyncX 6.6.2
+MEGAsyncX 6.7.1
 you@example.com (3/500)
 Up to date
 ```
@@ -133,6 +137,31 @@ excluded from the build, so no shell extension DLL is ever loaded into Explorer.
 **HTTP server and Stream from MEGA.** The embedded HTTP server and the streaming entry points are
 stubbed out.
 
+## Upstream base
+
+MEGAsyncX is checked against upstream MEGAsync **6.7.1** (`v6.7.1.0_Win`). Git records that tag as
+merged, so the next upstream release only has to be checked from 6.7.1 onwards.
+
+Taken from 6.7.x:
+
+- the MEGA SDK 10.21.1 that 6.7.1 ships, with its fixes for crashes in large downloads, synced
+  files disappearing, renames failing with a sharing violation, and WebSocket uploads
+- a fix for a crash on exit
+- a fix for how fast login saves the session
+- `.megaignore` refusing rules with control characters, so a shared file or folder name cannot add
+  rules to your sync's ignore list
+- proper escaping of remote file names
+
+Left out on purpose:
+
+- screenshot capture and sharing: it watches your screenshot folder and uploads from it
+- the new change-password flow
+- login analytics events (telemetry)
+- notification countdown and upsell fixes, for promotions this fork removes
+- the shell-extension pipe changes, since Explorer integration is off
+- the folder permission fix, which only does anything on Linux and macOS
+- packaging changes for Linux and macOS
+
 ## Reported version
 
 The app writes a version into its User-Agent. A `reported-version.txt` ships in the repo root and
@@ -140,10 +169,10 @@ is copied next to `MEGAsyncX.exe` on every build, so a downloaded build already 
 file and restart. A copy in the data directory is used only when the exe folder has no file.
 
 ```
-6.6.2
+6.7.1
 ```
 
-That makes the app report `6.6.2` and version code `60602`. See
+That makes the app report `6.7.1` and version code `60701`. See
 [reported-version.txt](reported-version.txt). This is cosmetic. It changes the string the app
 sends, nothing about how it syncs.
 
