@@ -157,7 +157,10 @@ Taken from 6.7.x:
   refused rule stops the edit instead of half-applying it
 - a fix for stalled sync issues that came back after being resolved
 - a crash guard for dialogs that fail to load
-- proper escaping of remote file names, and a locale fix
+- a fix for the alerts list mixing up or leaking its cached rows
+- readable text in file dialog message boxes in dark mode
+- proper escaping of remote file names, a locale fix, and small layout fixes in the backup table,
+  link colours and the onboarding summary
 
 <!-- release-notes: left-out start -->
 Left out on purpose:
@@ -166,11 +169,9 @@ Left out on purpose:
 - the new change-password flow
 - login analytics events (telemetry)
 - notification countdown and upsell fixes, for promotions this fork removes
-- the shell-extension pipe changes, since Explorer integration is off
-- the folder permission fix, launch-at-login and Finder upload changes, which only affect Linux or
-  macOS
-- packaging changes for Linux and macOS
-- small styling fixes and a new onboarding card
+- the shell-extension pipe and upload changes, since Explorer integration is off
+- the folder permission fix and launch-at-login changes, which only affect Linux or macOS
+- Linux and macOS packaging and platform fixes
 <!-- release-notes: left-out end -->
 
 ## Reported version

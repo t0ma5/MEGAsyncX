@@ -13,4 +13,6 @@ MEGAsyncX is now numbered after the upstream MEGAsync release it has been checke
 - Sync folders on network shares (`\\server\share`) are no longer rejected as not writable.
 - Replaced files no longer each get their own date folder in the Rubbish Bin.
 - Cancelled folder transfers are no longer reported as failed.
-- Fixed a locale issue.
+- Fixed the alerts list mixing up or leaking its cached rows.
+- Text in file dialog message boxes is readable in dark mode.
+- Fixed a locale issue, plus small layout fixes in the backup table, link colours and the onboarding summary.
