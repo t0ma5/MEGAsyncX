@@ -152,10 +152,14 @@ Taken from 6.7.x:
 - sync folders on network shares (`\\server\share`) are no longer rejected as not writable
 - replaced files no longer each get their own date folder in the Rubbish Bin
 - cancelled folder transfers are no longer reported as failed
-- `.megaignore` refusing rules with control characters, so a shared file or folder name cannot add
-  rules to your sync's ignore list
-- proper escaping of remote file names
+- the full `.megaignore` hardening: every path that writes an ignore rule refuses control
+  characters, so a shared file or folder name cannot add rules to your sync's ignore list, and a
+  refused rule stops the edit instead of half-applying it
+- a fix for stalled sync issues that came back after being resolved
+- a crash guard for dialogs that fail to load
+- proper escaping of remote file names, and a locale fix
 
+<!-- release-notes: left-out start -->
 Left out on purpose:
 
 - screenshot capture and sharing: it watches your screenshot folder and uploads from it
@@ -163,8 +167,11 @@ Left out on purpose:
 - login analytics events (telemetry)
 - notification countdown and upsell fixes, for promotions this fork removes
 - the shell-extension pipe changes, since Explorer integration is off
-- the folder permission fix, which only does anything on Linux and macOS
+- the folder permission fix, launch-at-login and Finder upload changes, which only affect Linux or
+  macOS
 - packaging changes for Linux and macOS
+- small styling fixes and a new onboarding card
+<!-- release-notes: left-out end -->
 
 ## Reported version
 

@@ -4,10 +4,13 @@ name: Windows
 
 on:
   workflow_dispatch:
+  # Docs-only pushes do not build. A push that also changes code builds as usual.
   push:
     branches: [master]
+    paths-ignore: ['**.md', 'doc/**', '**.png']
   pull_request:
     branches: [master]
+    paths-ignore: ['**.md', 'doc/**', '**.png']
 
 permissions:
   contents: write
@@ -154,5 +157,13 @@ jobs:
           # What changed in this build: edit release-notes.md in the same commit as the change.
           $changes = Join-Path "${{ github.workspace }}" "release-notes.md"
           if (Test-Path $changes) { $notes += "`n`n" + (Get-Content $changes -Raw).Trim() }
+          # Every release says what was left out from upstream. The list lives in the README,
+          # between the release-notes markers, so it is kept in one place.
+          $readme = Get-Content (Join-Path "${{ github.workspace }}" "README.md") -Raw
+          if ($readme -notmatch '(?s)<!-- release-notes: left-out start -->\s*(.*?)\s*<!-- release-notes: left-out end -->') {
+              throw "README.md has no left-out section between the release-notes markers"
+          }
+          $leftOut = $Matches[1] -replace '^Left out on purpose:\s*', ''
+          $notes += "`n`n## Left out from upstream $env:APP_VERSION`n`n" + $leftOut
           $notes | Set-Content -Path $notesPath -Encoding utf8NoBOM
           gh release create $tag $zip --repo $env:GITHUB_REPOSITORY --title "MEGAsyncX $env:APP_VERSION ($tag)" --latest --notes-file $notesPath
