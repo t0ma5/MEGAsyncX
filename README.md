@@ -146,8 +146,12 @@ Taken from 6.7.x:
 
 - the MEGA SDK 10.21.1 that 6.7.1 ships, with its fixes for crashes in large downloads, synced
   files disappearing, renames failing with a sharing violation, and WebSocket uploads
-- a fix for a crash on exit
+- fixes for crashes on exit, on quitting with transfers running, when opening Transfer Manager from
+  the tray, and from running out of memory in the stalled issues list
 - a fix for how fast login saves the session
+- sync folders on network shares (`\\server\share`) are no longer rejected as not writable
+- replaced files no longer each get their own date folder in the Rubbish Bin
+- cancelled folder transfers are no longer reported as failed
 - `.megaignore` refusing rules with control characters, so a shared file or folder name cannot add
   rules to your sync's ignore list
 - proper escaping of remote file names
