@@ -186,6 +186,14 @@ LoginPageForm {
         loginControllerAccess.state = LoginController.SIGN_UP;
     }
 
+    previousAccountButton.onClicked: {
+        loginControllerAccess.backToPreviousAccount();
+    }
+
+    savedAccountsButton.onClicked: {
+        loginControllerAccess.showSavedAccounts();
+    }
+
     Keys.onEnterPressed: {
         loginButton.forceActiveFocus();
         loginButton.clicked();

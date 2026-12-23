@@ -30,6 +30,8 @@ class LoginController : public QObject, public mega::MegaGlobalListener
     Q_PROPERTY(QString passwordErrorMsg MEMBER mPasswordErrorMsg READ getPasswordErrorMsg WRITE setPasswordErrorMsg NOTIFY passwordErrorMsgChanged)
     Q_PROPERTY(QString createAccountErrorMsg MEMBER mCreateAccountErrorMsg
                    READ getCreateAccountErrorMsg WRITE setCreateAccountErrorMsg NOTIFY createAccountErrorMsgChanged)
+    Q_PROPERTY(bool hasPreviousAccount READ hasPreviousAccount NOTIFY savedAccountsChanged)
+    Q_PROPERTY(bool hasSavedAccounts READ hasSavedAccounts NOTIFY savedAccountsChanged)
 
 public:
     enum State {
@@ -73,6 +75,11 @@ public:
     Q_INVOKABLE void setPasswordErrorMsg(const QString& msg);
     Q_INVOKABLE const QString& getCreateAccountErrorMsg() const;
     Q_INVOKABLE void setCreateAccountErrorMsg(const QString& msg);
+    // For the sign-in page: ways back to the accounts saved by the switcher.
+    bool hasPreviousAccount() const;
+    bool hasSavedAccounts() const;
+    Q_INVOKABLE void backToPreviousAccount();
+    Q_INVOKABLE void showSavedAccounts();
     void prefillEmail(const QString& email);
 
     void processOnboardingClosed();
@@ -94,6 +101,7 @@ signals:
     void passwordErrorChanged();
     void createAccountErrorMsgChanged();
     void accountCreationCancelled();
+    void savedAccountsChanged();
     void requestAppState(AppState::AppStates newAppState);
 
 protected:

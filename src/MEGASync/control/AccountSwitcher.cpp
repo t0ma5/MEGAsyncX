@@ -1,17 +1,25 @@
 #include "AccountSwitcher.h"
 
 #include "AccountListLogic.h"
+#include "AccountSwitcherWidget.h"
+#include "AppState.h"
+#include "DialogOpener.h"
 #include "LoginController.h"
 #include "MegaApplication.h"
 #include "Preferences.h"
+#include "QmlDialogManager.h"
+#include "SettingsDialog.h"
 #include "TokenParserWidgetManager.h"
 #include "Utilities.h"
 #include "megaapi.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
 #include <QFileDialog>
 #include <QFile>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QTextStream>
 #include <QTimer>
 
@@ -160,6 +168,8 @@ void AccountSwitcher::addAccount(MegaApplication* app)
 
     if (!preferences->logged() && (!app->getMegaApi() || !app->getMegaApi()->isLoggedIn()))
     {
+        // Already signed out: the sign-in window is where an account is added.
+        QmlDialogManager::instance()->openOnboardingDialog();
         return;
     }
 
@@ -241,7 +251,7 @@ QString AccountSwitcher::accountLabel(const QString& email, const AccountStorage
 void AccountSwitcher::switchToNextWithFreeSpace(MegaApplication* app)
 {
     auto preferences = Preferences::instance();
-    const QStringList emails = preferences->savedAccountEmails();
+    const QStringList emails = orderedEmails();
     const QString current = preferences->logged() ? preferences->email() : QString();
     const QString next = AccountListLogic::nextWithFreeSpace(emails,
                                                              current,
@@ -256,6 +266,71 @@ void AccountSwitcher::switchToNextWithFreeSpace(MegaApplication* app)
         return;
     }
     switchTo(app, next);
+}
+
+QString AccountSwitcher::previousAccount()
+{
+    auto preferences = Preferences::instance();
+    if (preferences->logged())
+    {
+        return QString();
+    }
+    const QString email = preferences->previousAccount();
+    if (email.isEmpty() || AccountListLogic::indexOf(preferences->savedAccountEmails(), email) < 0)
+    {
+        return QString();
+    }
+    const bool canOpen = preferences->hasSessionForAccount(email) ||
+                         !preferences->accountPassword(email).isEmpty();
+    return canOpen ? email : QString();
+}
+
+QStringList AccountSwitcher::orderedEmails()
+{
+    auto preferences = Preferences::instance();
+    const QStringList emails = preferences->savedAccountEmails();
+    if (!preferences->sortAccountsByFreeSpace())
+    {
+        return emails;
+    }
+    return AccountListLogic::sortedByFreeSpace(emails, preferences->savedAccountStorage(emails));
+}
+
+void AccountSwitcher::showAccounts(MegaApplication* app)
+{
+    if (!app)
+    {
+        return;
+    }
+
+    auto* login = app->getLoginController();
+    if (Preferences::instance()->logged() && login && login->isFetchNodesFinished() &&
+        AppState::instance()->getAppState() == AppState::NOMINAL)
+    {
+        app->openSettings(SettingsDialog::ACCOUNT_TAB);
+        return;
+    }
+
+    // Settings only offers its Network tab until an account has loaded.
+    QPointer<AccountSwitcherDialog> dialog = new AccountSwitcherDialog(app);
+    DialogOpener::showDialog(dialog);
+}
+
+void AccountSwitcher::copyPassword(const QString& email)
+{
+    const QString password = Preferences::instance()->accountPassword(email);
+    if (password.isEmpty())
+    {
+        return;
+    }
+
+    auto* data = new QMimeData();
+    data->setText(password);
+    // Windows leaves entries carrying this format out of the clipboard history and cloud sync.
+    data->setData(QStringLiteral("application/x-qt-windows-mime;"
+                                 "value=\"ExcludeClipboardContentFromMonitorProcessing\""),
+                  QByteArrayLiteral("1"));
+    QApplication::clipboard()->setMimeData(data);
 }
 
 void AccountSwitcher::refreshTray()

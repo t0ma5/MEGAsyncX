@@ -262,6 +262,8 @@ const QString Preferences::openFilesAfterSwitchKey  = QString::fromLatin1("openF
 const QString Preferences::switcherLoginKey         = QString::fromLatin1("switcherLogin");
 const QString Preferences::sortAccountsByFreeSpaceKey = QString::fromLatin1("sortAccountsByFreeSpace");
 const QString Preferences::storageSnapshotTimeKey   = QString::fromLatin1("storageSnapshotTime");
+const QString Preferences::previousAccountKey       = QString::fromLatin1("previousAccount");
+const QString Preferences::sharedSettingsSeededKey  = QString::fromLatin1("sharedSettingsSeeded");
 const QString Preferences::currentAccountStatusKey  = QString::fromLatin1("currentAccountStatus");
 const QString Preferences::needsFetchNodesKey       = QString::fromLatin1("needsFetchNodes");
 const QString Preferences::emailKey                 = QString::fromLatin1("email");
@@ -519,6 +521,7 @@ void Preferences::initialize(QString dataPath)
         mSettings->remove(sessionKey);
         mSettings->sync();
         recoverDeprecatedNotificationsSettings();
+        seedSharedSettings();
         return;
     }
 
@@ -540,7 +543,9 @@ void Preferences::initialize(QString dataPath)
     }
     else
     {
-        retryFlag = true;
+        // Signed out. With saved accounts in it the file is healthy, and restoring the older
+        // backup would drop whatever was imported or changed while signed out.
+        retryFlag = readSavedAccounts().isEmpty();
     }
 
     if (QFile::exists(bakSettingsFile) && retryFlag)
@@ -582,6 +587,7 @@ void Preferences::initialize(QString dataPath)
     else
     {
         recoverDeprecatedNotificationsSettings();
+        seedSharedSettings();
     }
 }
 
@@ -1242,7 +1248,16 @@ template<typename T>
 T Preferences::getValueConcurrent(const QString &key, const T &defaultValue)
 {
     QMutexLocker locker(&mutex);
-    return getValue<T>(key, defaultValue);
+    if (!sharedSettings().contains(key))
+    {
+        return getValue<T>(key, defaultValue);
+    }
+
+    T value = defaultValue;
+    runAtSettingsRoot([&]() {
+        value = getValue<T>(key, defaultValue);
+    });
+    return value;
 }
 
 void Preferences::setAndCachedValue(const QString &key, const QVariant &value)
@@ -1253,7 +1268,16 @@ void Preferences::setAndCachedValue(const QString &key, const QVariant &value)
 void Preferences::setValueConcurrently(const QString &key, const QVariant &value, bool notifyChange)
 {
     QMutexLocker locker(&mutex);
-    setAndCachedValue(key, value);
+    if (sharedSettings().contains(key))
+    {
+        runAtSettingsRoot([&]() {
+            setAndCachedValue(key, value);
+        });
+    }
+    else
+    {
+        setAndCachedValue(key, value);
+    }
     if(notifyChange)
     {
         emit valueChanged(key);
@@ -3272,12 +3296,13 @@ void Preferences::runAtSettingsRoot(const std::function<void()>& fn)
     QString restoreTo;
     if (!mSettings->isGroupEmpty())
     {
+        // Go back to the group that was open, not to currentAccountKey: once a switch is prepared
+        // that key already names the next account, and this session must not write into its group.
         restoreTo = mSettings->plainGroup();
         mSettings->endGroup();
-        const QString currentAccount = mSettings->value(currentAccountKey).toString();
-        if (!currentAccount.isEmpty())
+        if (restoreTo.isEmpty())
         {
-            restoreTo = currentAccount;
+            restoreTo = mSettings->value(currentAccountKey).toString();
         }
     }
 
@@ -3542,6 +3567,95 @@ AccountStorageMap Preferences::savedAccountStorage(const QStringList& emails)
     return storage;
 }
 
+const QStringList& Preferences::sharedSettings()
+{
+    static const QStringList keys = []()
+    {
+        QStringList list{startOnStartupKey,
+                         uploadLimitKBKey,
+                         downloadLimitKBKey,
+                         languageKey,
+                         themeKey,
+                         proxyTypeKey,
+                         proxyProtocolKey,
+                         proxyServerKey,
+                         proxyPortKey,
+                         proxyRequiresAuthKey,
+                         proxyUsernameKey,
+                         proxyPasswordKey};
+        for (int index = notificationsTypeUT(NotificationsTypes::GENERAL_SWITCH_NOTIFICATIONS);
+             index < notificationsTypeUT(NotificationsTypes::LAST);
+             ++index)
+        {
+            const QString key = notificationsTypeToString(static_cast<NotificationsTypes>(index));
+            if (!key.isEmpty())
+            {
+                list.append(key);
+            }
+        }
+        return list;
+    }();
+    return keys;
+}
+
+void Preferences::seedSharedSettings()
+{
+    QMutexLocker locker(&mutex);
+    runAtSettingsRoot([&]() {
+        if (mSettings->value(sharedSettingsSeededKey, false).toBool())
+        {
+            return;
+        }
+
+        // The active account decides. When signed out, the first saved account that has ever
+        // been opened does.
+        const QString active = mSettings->value(currentAccountKey).toString();
+        QStringList candidates = readSavedAccounts();
+        if (!active.isEmpty())
+        {
+            candidates.prepend(active);
+        }
+        QString source;
+        for (const QString& email: candidates)
+        {
+            if (!mSettings->containsGroup(email))
+            {
+                continue;
+            }
+            mSettings->beginGroup(email);
+            const bool opened = mSettings->contains(emailKey);
+            mSettings->endGroup();
+            if (opened)
+            {
+                source = email;
+                break;
+            }
+        }
+
+        if (!source.isEmpty())
+        {
+            for (const QString& key: sharedSettings())
+            {
+                mSettings->beginGroup(source);
+                const bool present = mSettings->contains(key);
+                const QVariant value = present ? mSettings->value(key) : QVariant();
+                mSettings->endGroup();
+                if (present)
+                {
+                    mSettings->setValue(key, value);
+                }
+                else if (source == active)
+                {
+                    // The account runs on the default. Drop a leftover from the sign-in window.
+                    mSettings->remove(key);
+                }
+            }
+        }
+        mSettings->setValue(sharedSettingsSeededKey, true);
+        mSettings->sync();
+    });
+}
+
 bool Preferences::rootFlag(const QString& key, bool defaultValue)
 {
     QMutexLocker locker(&mutex);
@@ -3579,6 +3693,16 @@ bool Preferences::openFilesAfterSwitch()
 void Preferences::setOpenFilesAfterSwitch(bool value)
 {
     setRootFlag(openFilesAfterSwitchKey, value);
+}
+
+QString Preferences::previousAccount()
+{
+    QMutexLocker locker(&mutex);
+    QString email;
+    runAtSettingsRoot([&]() {
+        email = mSettings->value(previousAccountKey).toString();
+    });
+    return email;
 }
 
 bool Preferences::sortAccountsByFreeSpace()
@@ -3625,6 +3749,12 @@ void Preferences::prepareSwitchToAccount(const QString& email)
 {
     QMutexLocker locker(&mutex);
     runAtSettingsRoot([&]() {
+        const QString leaving = mSettings->value(currentAccountKey).toString();
+        if (!leaving.isEmpty())
+        {
+            mSettings->setValue(previousAccountKey, leaving);
+        }
+
         QString session;
         if (mSettings->containsGroup(email))
         {
@@ -3656,6 +3786,11 @@ void Preferences::prepareAddAccount()
 {
     QMutexLocker locker(&mutex);
     runAtSettingsRoot([&]() {
+        const QString leaving = mSettings->value(currentAccountKey).toString();
+        if (!leaving.isEmpty())
+        {
+            mSettings->setValue(previousAccountKey, leaving);
+        }
         mSettings->setValue(pendingGuestLoginKey, true);
         mSettings->setValue(switcherLoginKey, true);
         mSettings->sync();

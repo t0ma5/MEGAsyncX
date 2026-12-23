@@ -1,18 +1,20 @@
-## Version now follows upstream
+## New since v6.7.1-20
 
-MEGAsyncX is now numbered after the upstream MEGAsync release it has been checked against: 6.7.1. The app now reports 6.7.1 (version code 60701).
+**Signed out is no longer a dead end**
+- The sign-in window has **Back to previous account** and **Saved accounts**, so Add account can be undone.
+- The tray menu shows Accounts while you are signed out.
+- Accounts imported while signed out are no longer at risk of being lost if you exit before signing in.
 
-## New since v6.6.2-19, from upstream 6.7.x
+**One set of settings for every account**
+- Launch at login, speed limits, proxy, notifications, language and theme now apply to all accounts. The first start takes them from the account that is active then. Syncs, backups and default folders stay per account.
+- Launch at login no longer turns itself back on when you sign in to a new account.
+- Launch at login has its own startup shortcut. It used to share one with official MEGAsync, so one app could change the other's setting. If you have both installed, check that setting once in the official app.
 
-- Fixed a crash when quitting with transfers running.
-- Fixed a crash when opening Transfer Manager from the tray.
-- Fixed an out-of-memory crash in the stalled issues list.
-- Fixed a crash when a dialog fails to load.
-- Completed the `.megaignore` hardening: every path that writes an ignore rule now refuses control characters, and a refused rule stops the edit instead of half-applying it.
-- Fixed stalled sync issues that came back after being resolved.
-- Sync folders on network shares (`\\server\share`) are no longer rejected as not writable.
-- Replaced files no longer each get their own date folder in the Rubbish Bin.
-- Cancelled folder transfers are no longer reported as failed.
-- Fixed the alerts list mixing up or leaking its cached rows.
-- Text in file dialog message boxes is readable in dark mode.
-- Fixed a locale issue, plus small layout fixes in the backup table, link colours and the onboarding summary.
+**Tray and account list**
+- Double-clicking the tray icon opens Files.
+- The tray menu and Next account with free space follow the Most free space first order.
+- The list in Settings opens scrolled to the active account, and keeps its selection and position when it refreshes.
+- Right-click an imported account for Copy password. The copy stays out of the Windows clipboard history.
+
+**Removed**
+- The timed "Sync your data" notifications for accounts without a sync. Messages about real sync problems stay.

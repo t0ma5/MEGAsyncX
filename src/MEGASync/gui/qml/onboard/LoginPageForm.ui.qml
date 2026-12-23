@@ -17,6 +17,8 @@ StackViewPage {
     property alias email: emailItem
     property alias password: passwordItem
     property alias helpButton: helpButtonItem
+    property alias previousAccountButton: previousAccountButtonItem
+    property alias savedAccountsButton: savedAccountsButtonItem
 
     Column {
         id: mainColumn
@@ -106,6 +108,32 @@ StackViewPage {
         }
         visible: !loginControllerAccess.newAccount
         sizes: SmallSizes { borderLess: true }
+    }
+
+    Row {
+        id: savedAccountsRow
+
+        anchors.top: helpButtonItem.bottom
+        anchors.left: root.left
+        anchors.leftMargin: -savedAccountsButtonItem.sizes.horizontalAlignWidth
+        spacing: contentSpacing / 2
+        visible: !loginControllerAccess.newAccount
+
+        TextButton {
+            id: previousAccountButtonItem
+
+            text: OnboardingStrings.backToPreviousAccount
+            visible: loginControllerAccess.hasPreviousAccount
+            sizes: SmallSizes { borderLess: true }
+        }
+
+        TextButton {
+            id: savedAccountsButtonItem
+
+            text: OnboardingStrings.savedAccounts
+            visible: loginControllerAccess.hasSavedAccounts
+            sizes: SmallSizes { borderLess: true }
+        }
     }
 
     RowLayout {

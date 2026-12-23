@@ -5,6 +5,8 @@ QtObject {
     id: root
 
     readonly property string agreeTerms: qsTr("I agree with MEGA's [B][A]Terms of service[/A][/B]")
+    readonly property string backToPreviousAccount: qsTr("Back to previous account")
+    readonly property string savedAccounts: qsTr("Saved accounts")
     readonly property string backup: qsTr("Backup")
     readonly property string backupButtonDescription: qsTr("Data from your device will automatically and consistently back up to MEGA in real-time. Files deleted from your computer will be deleted from MEGA.")
     readonly property string backupConfirm: qsTr("Backup: Confirm")

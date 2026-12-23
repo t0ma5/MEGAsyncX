@@ -11,6 +11,7 @@ It keeps the sync engine untouched and changes what the app does around it:
 - the Files window opens after a switch, with no sync setup dialog in the way
 - import and export accounts from a text file
 - remove many accounts at once
+- one set of app settings for every account: speed limits, proxy, notifications, launch at login
 - no upgrade nagging or ads
 - no telemetry
 - no auto-updater
@@ -49,16 +50,22 @@ Up to date
 The third line is the sync state, not an update check. The tray submenu shows up to ten accounts
 from the saved list, with the active account in the middle of that slice. A side that runs out of
 accounts gives the spare slots to the other side. **All accounts…** opens the full list. The
-active account is ticked and bold. The menu rebuilds as soon as you add, import, or remove accounts.
+active account is ticked and bold. The menu rebuilds as soon as you add, import, or remove accounts,
+and it follows the **Most free space first** order when that is on. Double-clicking the tray icon
+opens the **Files** window.
 Settings → Account has a filter box for finding one email among many.
+
+**Add account** restarts the app signed out, on the sign-in window. **Back to previous account**
+there returns you to the account you came from, and **Saved accounts** opens the full list. The tray
+menu offers the same while you are signed out.
 
 Each account shows its last known storage use, for example `alice@example.com (15.5 GB/20 GB)`.
 The value is whatever the account last reported while it was active, so you can see at a glance
 which accounts still have room. Once a value is an hour old it also says how old, for example
 `(15.5 GB/20 GB, 3 d ago)`. An account that has never been active shows `(? GB)`.
 
-**Next account with free space** in the tray submenu switches to the next account in the list
-whose last snapshot has at least 1 GB free, wrapping round at the end. **Copy active email** puts
+**Next account with free space** in the tray submenu switches to the next account in the list, in
+the order you see it, whose last snapshot has at least 1 GB free, wrapping round at the end. **Copy active email** puts
 the active address on the clipboard.
 
 After a switch, the app opens the **Files** window once the account has loaded, so you can start
@@ -69,10 +76,17 @@ happens on the next manual login.
 
 **Settings → Account.** The heading shows how many accounts are saved, for example
 `Accounts: 42 of 500`. **Most free space first** sorts the list by the last known free space, with
-`(? GB)` accounts at the end. Double-click an account to switch to it, or right-click for
-**Switch**, **Copy email**, and **Remove**. **Switch** is only available with exactly one inactive
-account selected. The list refreshes by itself when accounts are added, imported, or removed from
-the tray.
+`(? GB)` accounts at the end, here and in the tray. The list opens scrolled to the active account.
+Double-click an account to switch to it, or right-click for **Switch**, **Copy email**,
+**Copy password**, and **Remove**. **Copy password** works for imported accounts only, since no
+password is stored for the others, and the copy is kept out of the Windows clipboard history.
+**Switch** is only available with exactly one inactive account selected. The list refreshes by
+itself when accounts are added, imported, or removed from the tray.
+
+**Settings shared by all accounts.** Launch at login, upload and download speed limits, proxy,
+notifications, language, and theme have one value for every account, so a new account starts with
+the settings you already use. The first start of a build with this feature takes the values from the
+account that is active then. Syncs, backups, and default folders stay per account.
 
 **Removing accounts.** In Settings → Account, Ctrl+click or Shift+click selects several accounts
 for **Remove**, or press Delete. **Remove all except active** clears the rest of the list. Both ask
@@ -120,6 +134,7 @@ the address already filled in.
 - the "Your MEGA account is nearly full" banner in Settings
 - the "Your account is almost full — Get Pro" desktop notification
 - the upsell plan dialog and the discount campaign state machine
+- the timed "Sync your data" notifications for accounts without a sync
 
 The genuinely informational full-storage states are kept, because "uploads are disabled" is a fact
 you need rather than an advert.

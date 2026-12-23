@@ -49,6 +49,25 @@ enum class StartupApprovedState : BYTE
 
 constexpr HRESULT kTaskFolderAlreadyExists =
     static_cast<HRESULT>(HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS));
+
+// Not MEGAsync.lnk: that one belongs to the official app, which can be installed alongside.
+QString startupShortcutPath(const QString& startupPath)
+{
+    return startupPath + QString::fromLatin1("\\MEGAsyncX.lnk");
+}
+
+// Earlier builds of this fork used the official app's shortcut name. Remove that shortcut only
+// when it starts this fork.
+void removeLegacyStartupShortcut(const QString& startupPath)
+{
+    const QString legacyPath = startupPath + QString::fromLatin1("\\MEGAsync.lnk");
+    const QString target = QFileInfo(legacyPath).symLinkTarget();
+    if (QFileInfo(target).fileName().compare(QLatin1String("MEGAsyncX.exe"), Qt::CaseInsensitive) ==
+        0)
+    {
+        QFile::remove(legacyPath);
+    }
+}
 }
 bool WindowsPlatform_exiting = false;
 static const QString NotAllowedDefaultFactoryBiosName = QString::fromUtf8("To be filled by O.E.M.");
@@ -927,7 +946,8 @@ bool PlatformImplementation::startOnStartup(bool value)
         return false;
     }
     QString startupPath = QString::fromWCharArray(path);
-    QString shortcutPath = startupPath + QString::fromLatin1("\\MEGAsync.lnk");
+    QString shortcutPath = startupShortcutPath(startupPath);
+    removeLegacyStartupShortcut(startupPath);
 
     HKEY folderKey;
     if (RegOpenKeyExW(HKEY_CURRENT_USER,
@@ -953,12 +973,17 @@ bool PlatformImplementation::startOnStartup(bool value)
 
     if (value)
     {
-        if (QFile(shortcutPath).exists())
+        // A shortcut to another folder is left over from an earlier download: point it here.
+        const QString target = QFileInfo(shortcutPath).symLinkTarget();
+        if (!target.isEmpty() &&
+            QDir::cleanPath(target).compare(
+                QDir::cleanPath(MegaApplication::applicationFilePath()),
+                Qt::CaseInsensitive) == 0)
         {
             return true;
         }
 
-        WCHAR wDescription[] = L"Start MEGAsync";
+        WCHAR wDescription[] = L"Start MEGAsyncX";
         WCHAR* wStartupPath = (WCHAR*)shortcutPath.utf16();
         QString exec = MegaApplication::applicationFilePath();
         exec = QDir::toNativeSeparators(exec);
@@ -982,7 +1007,7 @@ bool PlatformImplementation::isStartOnStartupActive()
         return false;
     }
     QString startupPath = QString::fromWCharArray(path);
-    QString shortcutPath = startupPath + QString::fromLatin1("\\MEGAsync.lnk");
+    QString shortcutPath = startupShortcutPath(startupPath);
     // First check if shortcut exists
     if (!QFileInfo(shortcutPath).exists())
     {

@@ -45,6 +45,10 @@ LoginController::LoginController(QObject* parent):
     mConnectivityTimer->setSingleShot(true);
     mConnectivityTimer->setInterval(static_cast<int>(Preferences::MAX_LOGIN_TIME_MS));
     connect(mConnectivityTimer, &QTimer::timeout, this, &LoginController::runConnectivityCheck);
+    connect(mPreferences.get(),
+            &Preferences::savedAccountsChanged,
+            this,
+            &LoginController::savedAccountsChanged);
 
     EphemeralCredentials credentials{mPreferences->getEphemeralCredentials()};
     if(!credentials.sessionId.isEmpty())
@@ -846,6 +850,38 @@ void LoginController::setEmail(const QString& email)
         mEmail = email;
         emit emailChanged();
     }
+}
+
+bool LoginController::hasPreviousAccount() const
+{
+    return !AccountSwitcher::previousAccount().isEmpty();
+}
+
+bool LoginController::hasSavedAccounts() const
+{
+    return !mPreferences->savedAccountEmails().isEmpty();
+}
+
+void LoginController::backToPreviousAccount()
+{
+    // Deferred: switching may open a dialog and restarts the app, and this is called from QML.
+    QTimer::singleShot(0,
+                       MegaSyncApp,
+                       []()
+                       {
+                           AccountSwitcher::switchTo(MegaSyncApp,
+                                                     AccountSwitcher::previousAccount());
+                       });
+}
+
+void LoginController::showSavedAccounts()
+{
+    QTimer::singleShot(0,
+                       MegaSyncApp,
+                       []()
+                       {
+                           AccountSwitcher::showAccounts(MegaSyncApp);
+                       });
 }
 
 void LoginController::prefillEmail(const QString& email)

@@ -14,7 +14,9 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QShortcut>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace
@@ -87,7 +89,8 @@ AccountSwitcherWidget::AccountSwitcherWidget(MegaApplication* app, QWidget* pare
     mOpenFiles->setChecked(preferences->openFilesAfterSwitch());
     mSortByFreeSpace->setChecked(preferences->sortAccountsByFreeSpace());
     mSortByFreeSpace->setToolTip(
-        tr("Sort by the last known free space. Accounts showing (? GB) go last."));
+        tr("Sort by the last known free space, here and in the tray menu. Accounts showing (? GB) "
+           "go last."));
     layout->addWidget(mConfirmSwitch);
     layout->addWidget(mOpenFiles);
 
@@ -154,13 +157,46 @@ AccountSwitcherWidget::AccountSwitcherWidget(MegaApplication* app, QWidget* pare
             {
                 Preferences::instance()->setSortAccountsByFreeSpace(checked);
                 refresh();
+                scrollToActive();
+                // The tray menu follows the same order.
+                AccountSwitcher::refreshTray();
             });
 
     refresh();
 }
 
+void AccountSwitcherWidget::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    // Deferred: the list has no final size until the window is laid out.
+    QTimer::singleShot(0, this, &AccountSwitcherWidget::scrollToActive);
+}
+
+void AccountSwitcherWidget::scrollToActive()
+{
+    auto preferences = Preferences::instance();
+    const QString target =
+        preferences->logged() ? preferences->email() : AccountSwitcher::previousAccount();
+    if (target.isEmpty())
+    {
+        return;
+    }
+    for (int row = 0; row < mList->count(); ++row)
+    {
+        QListWidgetItem* item = mList->item(row);
+        if (QString::compare(item->data(Qt::UserRole).toString(), target, Qt::CaseInsensitive) == 0)
+        {
+            mList->scrollToItem(item, QAbstractItemView::PositionAtCenter);
+            return;
+        }
+    }
+}
+
 void AccountSwitcherWidget::refresh()
 {
+    // The list is rebuilt from scratch, so carry the selection and the scroll position over.
+    const QStringList selected = selectedEmails();
+    const int scrollPosition = mList->verticalScrollBar()->value();
     mList->clear();
     auto preferences = Preferences::instance();
     const QString current = preferences->logged() ? preferences->email() : QString();
@@ -191,7 +227,10 @@ void AccountSwitcherWidget::refresh()
             item->setFont(font);
         }
         item->setData(Qt::UserRole, email);
+        item->setSelected(selected.contains(email));
     }
+    mList->doItemsLayout();
+    mList->verticalScrollBar()->setValue(scrollPosition);
     mHeading->setText(tr("Accounts: %1 of %2, one active at a time")
                           .arg(emails.size())
                           .arg(AccountSwitcher::kMaxAccounts));
@@ -251,6 +290,14 @@ void AccountSwitcherWidget::onContextMenu(const QPoint& position)
                    {
                        QApplication::clipboard()->setText(email);
                    });
+    QAction* passwordAction = menu.addAction(tr("Copy password"),
+                                             this,
+                                             [email]()
+                                             {
+                                                 AccountSwitcher::copyPassword(email);
+                                             });
+    // Only imported accounts have a stored password.
+    passwordAction->setEnabled(!Preferences::instance()->accountPassword(email).isEmpty());
     menu.addSeparator();
     menu.addAction(tr("Remove"), this, &AccountSwitcherWidget::onRemove);
     menu.exec(mList->viewport()->mapToGlobal(position));
@@ -349,4 +396,21 @@ void AccountSwitcherWidget::onForgetAll()
 
     Preferences::instance()->forgetAllSavedSessions();
     refresh();
+}
+
+AccountSwitcherDialog::AccountSwitcherDialog(MegaApplication* app, QWidget* parent):
+    QDialog(parent)
+{
+    setWindowTitle(tr("Accounts"));
+    setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
+    // One declaration per line: the theme manager swaps the colours by the token comments.
+    setStyleSheet(QStringLiteral("AccountSwitcherDialog\n"
+                                 "{\n"
+                                 "background-color: #FFFFFFFF; /*colorToken.page-background*/\n"
+                                 "color: #ff303233; /*colorToken.text-primary*/\n"
+                                 "}\n"));
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(8, 16, 8, 8);
+    layout->addWidget(new AccountSwitcherWidget(app, this));
+    resize(620, 560);
 }

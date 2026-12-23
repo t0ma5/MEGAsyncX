@@ -399,6 +399,8 @@ public:
     void setConfirmAccountSwitch(bool value);
     bool openFilesAfterSwitch();
     void setOpenFilesAfterSwitch(bool value);
+    // The account that was active before the last switch or Add account. Empty when unknown.
+    QString previousAccount();
     bool sortAccountsByFreeSpace();
     void setSortAccountsByFreeSpace(bool value);
     // Set when the switcher restarts the app into another account, cleared once it has loaded.
@@ -719,6 +721,8 @@ protected:
     static const QString switcherLoginKey;
     static const QString sortAccountsByFreeSpaceKey;
     static const QString storageSnapshotTimeKey;
+    static const QString previousAccountKey;
+    static const QString sharedSettingsSeededKey;
     static const QString currentAccountStatusKey;
     static const QString needsFetchNodesKey;
     static const QString syncsGroupByTagKey;
@@ -924,6 +928,11 @@ private:
     void writeSavedAccounts(const QStringList& accounts);
     bool rootFlag(const QString& key, bool defaultValue);
     void setRootFlag(const QString& key, bool value);
+    // Settings with one value for every account. They are read and written at the settings root
+    // instead of the active account's group.
+    static const QStringList& sharedSettings();
+    // Once per settings file: gives the shared settings the values of the active account.
+    void seedSharedSettings();
 
 private slots:
     void setFullName(const QString& newFirstName, const QString& newLastName);

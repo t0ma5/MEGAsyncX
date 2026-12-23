@@ -66,7 +66,6 @@ class LoginController;
 class AccountStatusController;
 class StatsEventHandler;
 class UserMessageController;
-class SyncReminderNotificationManager;
 
 enum GetUserStatsReason {
     USERSTATS_LOGGEDIN,
@@ -526,8 +525,6 @@ protected:
 
     std::unique_ptr<mega::MegaGfxProvider> mGfxProvider;
 
-    QPointer<SyncReminderNotificationManager> mSyncReminderNotificationManager;
-
     QPointer<DiscountPolicy> mDiscountPolicy;
     QPointer<DiscountStateMachine> mDiscountStateMachine;
 
@@ -569,7 +566,7 @@ private:
 
     bool dontAskForExitConfirmation(bool force);
     void exitApplication();
-    void openFirstActiveSync();
+    void openFilesFromTray();
 
     QString getDefaultUploadPath();
 

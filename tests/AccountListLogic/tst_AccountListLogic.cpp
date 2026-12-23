@@ -116,6 +116,23 @@ private slots:
                  QStringLiteral("a"));
     }
 
+    void nextWithFreeSpaceFollowsSortedOrder()
+    {
+        const QStringList emails{QStringLiteral("small"),
+                                 QStringLiteral("current"),
+                                 QStringLiteral("big")};
+        AccountStorageMap map;
+        map.insert(QStringLiteral("small"), storage(80, 100));
+        map.insert(QStringLiteral("current"), storage(50, 100));
+        map.insert(QStringLiteral("big"), storage(0, 100));
+
+        const QStringList sorted = AccountListLogic::sortedByFreeSpace(emails, map);
+        QCOMPARE(AccountListLogic::nextWithFreeSpace(emails, QStringLiteral("current"), map, 10),
+                 QStringLiteral("big"));
+        QCOMPARE(AccountListLogic::nextWithFreeSpace(sorted, QStringLiteral("current"), map, 10),
+                 QStringLiteral("small"));
+    }
+
     void nextWithFreeSpaceFindsNothing()
     {
         const QStringList emails{QStringLiteral("a"), QStringLiteral("b")};

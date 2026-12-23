@@ -25,6 +25,15 @@ public:
     static void switchTo(MegaApplication* app, const QString& email);
     static void addAccount(MegaApplication* app);
     static void switchToNextWithFreeSpace(MegaApplication* app);
+    // The account to return to while signed out. Empty when signed in, or when that account is
+    // gone or has neither a session nor a password.
+    static QString previousAccount();
+    // Saved accounts in the order the user chose: list order, or most free space first.
+    static QStringList orderedEmails();
+    // Opens the account list: in Settings when signed in, in its own window otherwise.
+    static void showAccounts(MegaApplication* app);
+    // Copies a stored password and keeps it out of the Windows clipboard history.
+    static void copyPassword(const QString& email);
     static void forget(MegaApplication* app, const QString& email);
     // Removes every listed account except the active one and returns how many went.
     static int forgetMany(MegaApplication* app, const QStringList& emails);

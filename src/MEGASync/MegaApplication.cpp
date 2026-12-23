@@ -51,7 +51,6 @@
 #include "StatsEventHandler.h"
 #include "StreamingFromMegaDialog.h"
 #include "SyncController.h"
-#include "SyncReminderNotificationManager.h"
 #include "SyncsMenu.h"
 #include "ThemeManager.h"
 #include "TransferMetaData.h"
@@ -154,7 +153,6 @@ MegaApplication::MegaApplication(int& argc, char** argv):
     mDisableGfx(false),
     mUserMessageController(nullptr),
     mGfxProvider(nullptr),
-    mSyncReminderNotificationManager(nullptr),
     misSyncingStateWrongLogged(false)
 {
 #if defined Q_OS_MACOS && !defined QT_DEBUG
@@ -1622,19 +1620,9 @@ if (!infoDialog)
 
     checkOverStorageStates(true);
 
-    if (!preferences->isFirstSyncDone())
-    {
-        mSyncReminderNotificationManager =
-            new SyncReminderNotificationManager(comesFromOnboarding, this);
-        connect(&SyncController::instance(),
-                &SyncController::syncAddStatus,
-                mSyncReminderNotificationManager,
-                &SyncReminderNotificationManager::onSyncAddRequestStatus);
-        connect(this,
-                &MegaApplication::syncsDialogClosed,
-                mSyncReminderNotificationManager,
-                &SyncReminderNotificationManager::onSyncsDialogClosed);
-    }
+    // Upstream starts its "Sync your data" reminders here: timed promotions for accounts without a
+    // sync. This fork does not show them.
+    Q_UNUSED(comesFromOnboarding);
 }
 
 void MegaApplication::onLoginFinished()
@@ -4716,12 +4704,17 @@ void MegaApplication::populateAccountsMenu(QMenu* menu)
 
     auto savedPreferences = Preferences::instance();
     const QString current = savedPreferences->logged() ? savedPreferences->email() : QString();
-    const QStringList emails = savedPreferences->savedAccountEmails();
+    const QStringList emails = AccountSwitcher::orderedEmails();
     const int total = emails.size();
+    const QString previous = AccountSwitcher::previousAccount();
 
-    const auto window = AccountListLogic::menuWindow(total,
-                                                     AccountListLogic::indexOf(emails, current),
-                                                     AccountSwitcher::kMenuAccountLimit);
+    // Signed out, the list opens around the account that was active before.
+    const auto window =
+        AccountListLogic::menuWindow(total,
+                                     AccountListLogic::indexOf(emails,
+                                                               current.isEmpty() ? previous :
+                                                                                   current),
+                                     AccountSwitcher::kMenuAccountLimit);
     const int shownStart = window.start;
     const int shown = window.count;
 
@@ -4731,6 +4724,16 @@ void MegaApplication::populateAccountsMenu(QMenu* menu)
     for (QMenu* stale: menu->findChildren<QMenu*>(accountsMenuName, Qt::FindDirectChildrenOnly))
     {
         stale->deleteLater();
+    }
+
+    if (!previous.isEmpty())
+    {
+        menu->addAction(tr("Back to %1").arg(previous),
+                        this,
+                        [this, previous]()
+                        {
+                            switchAccount(previous);
+                        });
     }
 
     QMenu* accounts = menu->addMenu(tr("Accounts"));
@@ -4761,14 +4764,14 @@ void MegaApplication::populateAccountsMenu(QMenu* menu)
                 });
     }
 
-    if (emails.size() > shown)
+    if (emails.size() > shown || (current.isEmpty() && total > 0))
     {
         accounts->addSeparator();
         accounts->addAction(tr("All accounts (%1)...").arg(total),
                             this,
                             [this]()
                             {
-                                openSettings(SettingsDialog::ACCOUNT_TAB);
+                                AccountSwitcher::showAccounts(this);
                             });
     }
 
@@ -5991,7 +5994,7 @@ void MegaApplication::trayIconActivated(QSystemTrayIcon::ActivationReason reason
 #ifdef Q_OS_WINDOWS
     else if (reason == QSystemTrayIcon::DoubleClick)
     {
-        openFirstActiveSync();
+        openFilesFromTray();
     }
 #endif
 #ifndef __APPLE__
@@ -6002,40 +6005,28 @@ void MegaApplication::trayIconActivated(QSystemTrayIcon::ActivationReason reason
 #endif
 }
 
-void MegaApplication::openFirstActiveSync()
+void MegaApplication::openFilesFromTray()
 {
-    if (appfinished)
+    if (appfinished || !infoDialog || !mLoginController ||
+        !mLoginController->isFetchNodesFinished() || mStatusController->isAccountBlocked())
     {
         return;
     }
 
-    auto* syncInfo{SyncInfo::instance()};
-    if (syncInfo != nullptr)
+    // The first click of the double click has already asked for the status window.
+    infoDialogTimer->stop();
+    infoDialog->hide();
+
+    // Bring an open Files window forward instead of replacing it, so it keeps its folder.
+    if (auto info = DialogOpener::findDialog<NodeSelector>())
     {
-        const auto syncsSettings(syncInfo->getAllSyncSettings());
-        auto firstActiveSyncSettings(std::find_if(syncsSettings.cbegin(),
-                                                  syncsSettings.cend(),
-                                                  [](auto syncSettings)
-                                                  {
-                                                      return syncSettings->isActive();
-                                                  }));
-
-        if (firstActiveSyncSettings != syncsSettings.cend())
+        if (dynamic_cast<FileManagerNodeSelector*>(info->getDialog().data()))
         {
-            infoDialogTimer->stop();
-
-            if (infoDialog)
-            {
-                infoDialog->hide();
-            }
-
-            QString localFolderPath = (*firstActiveSyncSettings)->getLocalFolder();
-            if (!localFolderPath.isEmpty())
-            {
-                Utilities::openUrl(QUrl::fromLocalFile(localFolderPath));
-            }
+            info->raise(true);
+            return;
         }
     }
+    goToFiles();
 }
 
 void MegaApplication::onMessageClicked()
@@ -6236,6 +6227,8 @@ void MegaApplication::createTrayIconMenus()
 
     if (guestSettingsAction && AppState::instance()->getAppState() != AppState::INIT)
     {
+        // Without this there is no way back to a saved account from the tray while signed out.
+        populateAccountsMenu(initialTrayMenu);
         initialTrayMenu->addAction(guestSettingsAction);
     }
     initialTrayMenu->addAction(initialExitAction);

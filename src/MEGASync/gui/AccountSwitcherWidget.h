@@ -1,6 +1,7 @@
 #ifndef ACCOUNT_SWITCHER_WIDGET_H
 #define ACCOUNT_SWITCHER_WIDGET_H
 
+#include <QDialog>
 #include <QStringList>
 #include <QWidget>
 
@@ -19,6 +20,9 @@ class AccountSwitcherWidget : public QWidget
 public:
     explicit AccountSwitcherWidget(MegaApplication* app, QWidget* parent = nullptr);
 
+protected:
+    void showEvent(QShowEvent* event) override;
+
 private slots:
     void refresh();
     void onSwitch();
@@ -36,6 +40,8 @@ private:
     QString selectedEmail() const;
     QStringList selectedEmails() const;
     void removeAccounts(const QStringList& emails);
+    // Brings the active account into view, or the one to return to while signed out.
+    void scrollToActive();
 
     MegaApplication* mApp;
     QLabel* mHeading;
@@ -51,6 +57,15 @@ private:
     QCheckBox* mConfirmSwitch;
     QCheckBox* mOpenFiles;
     QCheckBox* mSortByFreeSpace;
+};
+
+// The account list in its own window, for when Settings has no Account tab to offer.
+class AccountSwitcherDialog : public QDialog
+{
+    Q_OBJECT
+
+public:
+    explicit AccountSwitcherDialog(MegaApplication* app, QWidget* parent = nullptr);
 };
 
 #endif
