@@ -74,7 +74,7 @@ jobs:
       - name: Clone vcpkg at manifest baseline
         run: |
           git clone https://github.com/microsoft/vcpkg.git "${{ env.VCPKG_ROOT }}"
-          git -C "${{ env.VCPKG_ROOT }}" checkout ef7dbf94b9198bc58f45951adcf1f041fcbc5ea0
+          git -C "${{ env.VCPKG_ROOT }}" checkout 9e593bb18ea69cc5095e012465dcd675a822ed0d
           & "${{ env.VCPKG_ROOT }}\bootstrap-vcpkg.bat" -disableMetrics
 
       - name: Configure CMake

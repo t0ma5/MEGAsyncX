@@ -154,13 +154,26 @@ stubbed out.
 
 ## Upstream base
 
-MEGAsyncX is checked against upstream MEGAsync **6.7.1** (`v6.7.1.0_Win`). Git records that tag as
-merged, so the next upstream release only has to be checked from 6.7.1 onwards.
+MEGAsyncX is based on upstream MEGAsync **6.7.1** (`v6.7.1.0_Win`), which Git records as merged.
+Every commit up to **7.0.1** (`v7.0.1.0_Win`) has been checked too, and the fixes that work on Qt 5
+are in. 7.0.1 itself is not merged, because it moves the whole app to Qt 6, so the version stays
+6.7.1.
+
+Taken from 7.0.1:
+
+- the MEGA SDK 10.23.0, with its fixes for retried and resumed uploads getting a wrong integrity
+  code, synced files moved to the local debris when a replacement fails, and slow recovery after a
+  network drop, plus updated curl, FFmpeg, MediaInfo and image libraries
+- fixes for crashes and races in the cloud file picker, Transfer Manager and the sync issues list
+- a fix for the freeze when cancelling a backup while its size is calculated
+- sync folders without a `.megaignore` are no longer treated as invalid
+- clearing the cache and the folder case check no longer follow links to other folders
+- the Date added and Last modified columns in the download picker
 
 Taken from 6.7.x:
 
-- the MEGA SDK 10.21.1 that 6.7.1 ships, with its fixes for crashes in large downloads, synced
-  files disappearing, renames failing with a sharing violation, and WebSocket uploads
+- the SDK fixes for crashes in large downloads, synced files disappearing, renames failing with a
+  sharing violation, and WebSocket uploads
 - fixes for crashes on exit, on quitting with transfers running, when opening Transfer Manager from
   the tray, and from running out of memory in the stalled issues list
 - a fix for how fast login saves the session
@@ -187,6 +200,9 @@ Left out on purpose:
 - the shell-extension pipe and upload changes, since Explorer integration is off
 - the folder permission fix and launch-at-login changes, which only affect Linux or macOS
 - Linux and macOS packaging and platform fixes
+- the move to Qt 6 in 7.0.0, with the scaling, tray menu and dialog fixes that depend on it
+- the 7.0.x installer, updater and installation folder permission changes, since this fork is a zip
+- the 7.0.x hover and quota banner changes in Transfer Manager and the status window
 <!-- release-notes: left-out end -->
 
 ## Reported version

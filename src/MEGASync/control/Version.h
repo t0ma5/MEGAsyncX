@@ -26,7 +26,7 @@
 #define VER_PRODUCTNAME_STR         "MEGAsyncX\0"
 
 /* SDK commit hash, 7 chars */
-#define VER_SDK_ID "8175560" // v10.21.1
+#define VER_SDK_ID "8576e53" // v10.23.0
 
 // clang-format off
 // Update scrips relying on this value if you move it

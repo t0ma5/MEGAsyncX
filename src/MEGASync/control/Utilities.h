@@ -652,10 +652,6 @@ private:
 
     static long long getNearestUnit(long long bytes);
 
-    // Detect folder case sensitivity utils
-    static void createFile(const QDir& path, const QString& filename);
-    static uint8_t getFileCount(QDir path);
-
     // Platform dependent functions
 
 public:
