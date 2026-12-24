@@ -1029,7 +1029,15 @@ bool FastLoginController::fastLogin()
 
 void FastLoginController::onLogin(mega::MegaRequest* request, mega::MegaError* e)
 {
-    Q_UNUSED(request)
+    // After a failed session login this controller stays in place with no account open. A login
+    // typed in the sign-in window then (password logins carry no session key) is an ordinary one.
+    if (!mPreferences->logged() && !request->getSessionKey())
+    {
+        mManualLogin = true;
+        LoginController::onLogin(request, e);
+        return;
+    }
+
     //This prevents to handle logins in the initial setup wizard
     if (mPreferences->logged())
     {
@@ -1069,6 +1077,11 @@ void FastLoginController::onLogin(mega::MegaRequest* request, mega::MegaError* e
 
 void FastLoginController::onboardingFinished()
 {
+    if (mManualLogin)
+    {
+        LoginController::onboardingFinished();
+        return;
+    }
     MegaSyncApp->onboardingFinished(true);
 }
 

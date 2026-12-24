@@ -42,6 +42,16 @@ void ChangePasswordController::onRequestFinish(mega::MegaRequest* req, mega::Meg
         {
             if (e->getErrorCode() == MegaError::API_OK)
             {
+                // A password kept for the account switcher would no longer log in: replace it.
+                auto preferences = Preferences::instance();
+                if (preferences->logged() && !mPassword.isEmpty())
+                {
+                    const QString email = preferences->email();
+                    if (!preferences->accountPassword(email).isEmpty())
+                    {
+                        preferences->setAccountPassword(email, mPassword);
+                    }
+                }
                 emit passwordChangeSucceed(tr("Password changed"),
                                            tr("Your password has been changed."));
             }

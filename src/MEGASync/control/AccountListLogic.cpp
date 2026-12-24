@@ -1,8 +1,11 @@
 #include "AccountListLogic.h"
 
+#include <QChar>
 #include <QCoreApplication>
+#include <QTextCodec>
 
 #include <algorithm>
+#include <initializer_list>
 
 namespace AccountListLogic
 {
@@ -94,7 +97,8 @@ QStringList sortedByFreeSpace(const QStringList& emails, const AccountStorageMap
 QString nextWithFreeSpace(const QStringList& emails,
                           const QString& current,
                           const AccountStorageMap& storage,
-                          long long minimumFree)
+                          long long minimumFree,
+                          const std::function<bool(const QString&)>& usable)
 {
     const int total = emails.size();
     const int start = indexOf(emails, current);
@@ -104,12 +108,107 @@ QString nextWithFreeSpace(const QStringList& emails,
     {
         const QString& email = emails.at((start + step) % total);
         const auto found = storage.constFind(email);
-        if (found != storage.constEnd() && found->freeSpace() >= minimumFree)
+        if (found != storage.constEnd() && found->freeSpace() >= minimumFree &&
+            (!usable || usable(email)))
         {
             return email;
         }
     }
     return QString();
+}
+
+QString decodeText(const QByteArray& bytes)
+{
+    const auto startsWith = [&bytes](std::initializer_list<unsigned char> mark)
+    {
+        if (bytes.size() < static_cast<int>(mark.size()))
+        {
+            return false;
+        }
+        int at = 0;
+        for (const unsigned char byte: mark)
+        {
+            if (static_cast<unsigned char>(bytes.at(at++)) != byte)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    QString text;
+    if (startsWith({0xEF, 0xBB, 0xBF}))
+    {
+        text = QString::fromUtf8(bytes.constData() + 3, bytes.size() - 3);
+    }
+    else if (startsWith({0xFF, 0xFE}) || startsWith({0xFE, 0xFF}))
+    {
+        const bool littleEndian = static_cast<unsigned char>(bytes.at(0)) == 0xFF;
+        const int units = (bytes.size() - 2) / 2;
+        text.reserve(units);
+        for (int unit = 0; unit < units; ++unit)
+        {
+            const auto first = static_cast<unsigned char>(bytes.at(2 + unit * 2));
+            const auto second = static_cast<unsigned char>(bytes.at(3 + unit * 2));
+            const ushort code = littleEndian ? static_cast<ushort>(first | (second << 8)) :
+                                               static_cast<ushort>((first << 8) | second);
+            text.append(QChar(code));
+        }
+    }
+    else
+    {
+        QTextCodec::ConverterState state;
+        const QTextCodec* utf8 = QTextCodec::codecForName("UTF-8");
+        if (utf8)
+        {
+            text = utf8->toUnicode(bytes.constData(), bytes.size(), &state);
+        }
+        if (!utf8 || state.invalidChars > 0 || state.remainingChars > 0)
+        {
+            text = QString::fromLocal8Bit(bytes);
+        }
+    }
+
+    while (text.startsWith(QChar(0xFEFF)))
+    {
+        text.remove(0, 1);
+    }
+    return text;
+}
+
+ImportLine parseImportLine(const QString& rawLine)
+{
+    ImportLine result;
+    const QString line = rawLine.trimmed();
+    if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+    {
+        return result;
+    }
+
+    // Split on the first colon only: passwords may contain colons.
+    const int separator = line.indexOf(QLatin1Char(':'));
+    if (separator <= 0)
+    {
+        result.kind = ImportLine::NotAnAccount;
+        return result;
+    }
+
+    result.email = line.left(separator).trimmed();
+    const QString password = line.mid(separator + 1);
+    if (password.trimmed().isEmpty())
+    {
+        result.kind = ImportLine::NoPassword;
+        return result;
+    }
+    if (!result.email.contains(QLatin1Char('@')))
+    {
+        result.kind = ImportLine::NotAnEmail;
+        return result;
+    }
+
+    result.kind = ImportLine::Account;
+    result.password = password;
+    return result;
 }
 
 QString snapshotAge(qint64 updatedSecs, qint64 nowSecs)

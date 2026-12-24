@@ -78,6 +78,18 @@ void showAccountsNotice(const QString& text, bool problem)
     styleAccountDialog(box);
     box.exec();
 }
+
+// A saved account can be opened with its session, or with a stored password to log in again.
+bool canOpenAccount(const QString& email)
+{
+    auto preferences = Preferences::instance();
+    return preferences->hasSessionForAccount(email) ||
+           !preferences->accountPassword(email).isEmpty();
+}
+
+// Email of the account whose session just died, for the sign-in window. Kept here because the
+// login controller that shows it is replaced when the logout completes.
+QString deadSessionEmail;
 }
 
 bool AccountSwitcher::confirm(const QString& text)
@@ -126,8 +138,7 @@ void AccountSwitcher::switchTo(MegaApplication* app, const QString& email)
         return;
     }
 
-    if (!preferences->hasSessionForAccount(email) &&
-        preferences->accountPassword(email).isEmpty())
+    if (!canOpenAccount(email))
     {
         showAccountsNotice(
             tr("No saved session or password for %1. Log in again with Add account.").arg(email),
@@ -256,11 +267,13 @@ void AccountSwitcher::switchToNextWithFreeSpace(MegaApplication* app)
     const QString next = AccountListLogic::nextWithFreeSpace(emails,
                                                              current,
                                                              preferences->savedAccountStorage(emails),
-                                                             kMinimumFreeForNext);
+                                                             kMinimumFreeForNext,
+                                                             &canOpenAccount);
     if (next.isEmpty())
     {
-        showAccountsNotice(tr("No other account has at least %1 free in its last known storage. "
-                              "Accounts showing (? GB) have not been opened yet.")
+        showAccountsNotice(tr("No other account that can be opened has at least %1 free in its "
+                              "last known storage. Accounts showing (? GB) have not been opened "
+                              "yet.")
                                .arg(Utilities::getSizeString(kMinimumFreeForNext)),
                            false);
         return;
@@ -280,9 +293,7 @@ QString AccountSwitcher::previousAccount()
     {
         return QString();
     }
-    const bool canOpen = preferences->hasSessionForAccount(email) ||
-                         !preferences->accountPassword(email).isEmpty();
-    return canOpen ? email : QString();
+    return canOpenAccount(email) ? email : QString();
 }
 
 QStringList AccountSwitcher::orderedEmails()
@@ -373,8 +384,9 @@ void AccountSwitcher::importFromFile(QWidget* parent)
         return;
     }
 
+    // Opened as bytes: text mode would damage a UTF-16 file before it is decoded.
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+    if (!file.open(QIODevice::ReadOnly))
     {
         Q_UNUSED(parent);
         showAccountsNotice(tr("Could not open %1.").arg(path), true);
@@ -407,51 +419,55 @@ void AccountSwitcher::importFromFile(QWidget* parent)
         }
     };
 
-    QTextStream stream(&file);
+    const QStringList lines =
+        AccountListLogic::decodeText(file.readAll()).split(QLatin1Char('\n'));
+    file.close();
+
     int lineNumber = 0;
-    while (!stream.atEnd())
+    for (const QString& rawLine: lines)
     {
         ++lineNumber;
-        const QString line = stream.readLine().trimmed();
-        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+        const AccountListLogic::ImportLine line = AccountListLogic::parseImportLine(rawLine);
+        switch (line.kind)
         {
-            continue;
-        }
-
-        // Split on the first colon only: passwords may contain colons.
-        const int separator = line.indexOf(QLatin1Char(':'));
-        if (separator <= 0)
-        {
-            ++syntaxErrors;
-            addDetail(tr("Line %1: expected email:password.").arg(lineNumber));
-            continue;
-        }
-
-        const QString email = line.left(separator).trimmed();
-        const QString password = line.mid(separator + 1);
-        if (password.trimmed().isEmpty())
-        {
-            ++missingPassword;
-            addDetail(tr("Line %1: %2 has no password.").arg(lineNumber).arg(email));
-            continue;
-        }
-        if (!email.contains(QLatin1Char('@')))
-        {
-            ++syntaxErrors;
-            addDetail(tr("Line %1: \"%2\" is not an email.").arg(lineNumber).arg(email));
-            continue;
-        }
-
-        accepted.append({lineNumber, email, password});
-        if (AccountListLogic::indexOf(fileOrder, email) < 0)
-        {
-            fileOrder.append(email);
+            case AccountListLogic::ImportLine::Ignored:
+            {
+                break;
+            }
+            case AccountListLogic::ImportLine::NotAnAccount:
+            {
+                ++syntaxErrors;
+                addDetail(tr("Line %1: expected email:password.").arg(lineNumber));
+                break;
+            }
+            case AccountListLogic::ImportLine::NoPassword:
+            {
+                ++missingPassword;
+                addDetail(tr("Line %1: %2 has no password.").arg(lineNumber).arg(line.email));
+                break;
+            }
+            case AccountListLogic::ImportLine::NotAnEmail:
+            {
+                ++syntaxErrors;
+                addDetail(tr("Line %1: \"%2\" is not an email.").arg(lineNumber).arg(line.email));
+                break;
+            }
+            case AccountListLogic::ImportLine::Account:
+            {
+                accepted.append({lineNumber, line.email, line.password});
+                if (AccountListLogic::indexOf(fileOrder, line.email) < 0)
+                {
+                    fileOrder.append(line.email);
+                }
+                break;
+            }
         }
     }
 
     for (const ImportedAccount& account: accepted)
     {
-        const bool isKnown = AccountListLogic::indexOf(known, account.email) >= 0;
+        const int knownAt = AccountListLogic::indexOf(known, account.email);
+        const bool isKnown = knownAt >= 0;
         if (!isKnown && known.size() >= kMaxAccounts)
         {
             ++overflow;
@@ -461,7 +477,10 @@ void AccountSwitcher::importFromFile(QWidget* parent)
             continue;
         }
 
-        preferences->setAccountPassword(account.email, account.password);
+        // Settings groups are case sensitive: store under the spelling the list already has, or
+        // the password would land in a group the list does not point to.
+        preferences->setAccountPassword(isKnown ? known.at(knownAt) : account.email,
+                                        account.password);
         if (isKnown)
         {
             ++updated;
@@ -516,15 +535,22 @@ void AccountSwitcher::exportToFile(QWidget* parent)
     auto preferences = Preferences::instance();
     const QStringList emails = preferences->savedAccountEmails();
 
-    int withPassword = 0;
+    struct ExportedAccount
+    {
+        QString email;
+        QString password;
+    };
+    QList<ExportedAccount> accounts;
     for (const QString& email: emails)
     {
-        if (!preferences->accountPassword(email).isEmpty())
+        const QString password = preferences->accountPassword(email);
+        if (!password.isEmpty())
         {
-            ++withPassword;
+            accounts.append({email, password});
         }
     }
 
+    const int withPassword = accounts.size();
     if (withPassword == 0)
     {
         showAccountsNotice(tr("No stored passwords to export. Only accounts added through "
@@ -558,24 +584,29 @@ void AccountSwitcher::exportToFile(QWidget* parent)
         return;
     }
 
+    // UTF-8 without a byte order mark, whatever the code page of this PC is.
     QTextStream stream(&file);
-    int written = 0;
-    for (const QString& email: emails)
+    stream.setCodec("UTF-8");
+    stream.setGenerateByteOrderMark(false);
+    for (const ExportedAccount& account: accounts)
     {
-        const QString password = preferences->accountPassword(email);
-        if (password.isEmpty())
-        {
-            continue;
-        }
-        QString line = email;
+        QString line = account.email;
         line += QLatin1Char(':');
-        line += password;
+        line += account.password;
         line += QLatin1Char('\n');
         stream << line;
-        ++written;
     }
+    stream.flush();
+    bool saved = stream.status() == QTextStream::Ok && file.flush();
     file.close();
+    saved = saved && file.error() == QFileDevice::NoError;
+    if (!saved)
+    {
+        showAccountsNotice(tr("Could not write %1.").arg(path), true);
+        return;
+    }
 
+    const int written = accounts.size();
     QString report = tr("Exported %1 account(s) to %2.").arg(written).arg(path);
     if (written < emails.size())
     {
@@ -592,16 +623,24 @@ void AccountSwitcher::resumePendingLogin(MegaApplication* app)
         return;
     }
 
+    const QString deadEmail = deadSessionEmail;
+    deadSessionEmail.clear();
+
     auto preferences = Preferences::instance();
     const QString email = preferences->takePendingLoginEmail();
-    if (email.isEmpty())
+    auto* login = app->getLoginController();
+    if (!login)
     {
         return;
     }
 
-    auto* login = app->getLoginController();
-    if (!login)
+    if (email.isEmpty())
     {
+        // After a dead session the email is only filled in: the user decides whether to log in.
+        if (!deadEmail.isEmpty())
+        {
+            login->prefillEmail(deadEmail);
+        }
         return;
     }
 
@@ -634,7 +673,7 @@ void AccountSwitcher::handleDeadSession(MegaApplication* app, const QString& ema
     {
         preferences->rememberSavedAccount(keepEmail);
     }
-    preferences->prepareAddAccount();
+    deadSessionEmail = keepEmail;
     app->unlink(true);
     if (auto* login = app->getLoginController())
     {

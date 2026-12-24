@@ -65,8 +65,9 @@ which accounts still have room. Once a value is an hour old it also says how old
 `(15.5 GB/20 GB, 3 d ago)`. An account that has never been active shows `(? GB)`.
 
 **Next account with free space** in the tray submenu switches to the next account in the list, in
-the order you see it, whose last snapshot has at least 1 GB free, wrapping round at the end. **Copy active email** puts
-the active address on the clipboard.
+the order you see it, whose last snapshot has at least 1 GB free, wrapping round at the end. It
+skips accounts that cannot be opened because they have no saved session or password. **Copy active
+email** puts the active address on the clipboard.
 
 After a switch, the app opens the **Files** window once the account has loaded, so you can start
 uploading and see the space left. Turn this off with **Open Files after switching accounts** in
@@ -81,7 +82,9 @@ Double-click an account to switch to it, or right-click for **Switch**, **Copy e
 **Copy password**, and **Remove**. **Copy password** works for imported accounts only, since no
 password is stored for the others, and the copy is kept out of the Windows clipboard history.
 **Switch** is only available with exactly one inactive account selected. The list refreshes by
-itself when accounts are added, imported, or removed from the tray.
+itself when accounts are added, imported, or removed from the tray. If you sign in to a new account
+while the list is full, nothing is pushed out: the new account is listed only while it is active,
+until you remove another one.
 
 **Settings shared by all accounts.** Launch at login, upload and download speed limits, proxy,
 notifications, language, and theme have one value for every account, so a new account starts with
@@ -102,15 +105,17 @@ bob@example.com:password2
 ```
 
 Blank lines and lines starting with `#` are ignored. The password is everything after the first
-colon, so colons inside passwords are safe. Importing does not log in to anything: it records the
-credentials and adds the emails to your list. The first time you switch to an imported account, the
+colon, so colons inside passwords are safe. Spaces at the end of a line are dropped. Files are
+written as UTF-8, and files in the older Windows encoding can still be imported. Importing does not
+log in to anything: it records the credentials and adds the emails to your list. The first time you switch to an imported account, the
 app restarts and signs in with the stored password. Re-importing an email that is already in the
 list just updates its password. Import reports how many entries it added, updated, and skipped, and
 tells you if the 500 limit stopped it.
 
 Export writes the same format for every account that has a stored password, after a confirmation
 dialog. Accounts you added by logging in normally have a session but no stored password, so they
-are skipped and the count is reported.
+are skipped and the count is reported. Changing the password of an imported account inside the app
+updates the stored one too.
 
 > **The import and export files are plain text and are not encrypted.** Anyone who reads an
 > exported file gets full access to every account in it. Passwords you import are stored in the

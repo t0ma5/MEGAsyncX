@@ -177,6 +177,9 @@ protected:
     void onLogin(mega::MegaRequest* request, mega::MegaError* e) override;
     void onboardingFinished() override;
 
+private:
+    // Set once a login typed by the user, not the stored session, went through this controller.
+    bool mManualLogin = false;
 };
 
 class LogoutController : public QObject

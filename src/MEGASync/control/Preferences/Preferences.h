@@ -715,6 +715,7 @@ protected:
     static const QString savedAccountsKey;
     static const QString pendingGuestLoginKey;
     static const QString pendingLoginEmailKey;
+    static const QString pendingSwitchAccountKey;
     static const QString accountPasswordKey;
     static const QString confirmAccountSwitchKey;
     static const QString openFilesAfterSwitchKey;

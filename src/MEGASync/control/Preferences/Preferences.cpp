@@ -256,6 +256,7 @@ const QString Preferences::currentAccountKey        = QString::fromLatin1("curre
 const QString Preferences::savedAccountsKey         = QString::fromLatin1("savedAccounts");
 const QString Preferences::pendingGuestLoginKey     = QString::fromLatin1("pendingGuestLogin");
 const QString Preferences::pendingLoginEmailKey     = QString::fromLatin1("pendingLoginEmail");
+const QString Preferences::pendingSwitchAccountKey  = QString::fromLatin1("pendingSwitchAccount");
 const QString Preferences::accountPasswordKey       = QString::fromLatin1("importedPassword");
 const QString Preferences::confirmAccountSwitchKey  = QString::fromLatin1("confirmAccountSwitch");
 const QString Preferences::openFilesAfterSwitchKey  = QString::fromLatin1("openFilesAfterSwitch");
@@ -508,6 +509,22 @@ void Preferences::initialize(QString dataPath)
 
     errorFlag = false;
     mSettings.reset(new EncryptedSettings(settingsFile));
+
+    // A switch prepared by the previous run takes effect here, not in that run.
+    const QString pendingSwitch = mSettings->value(pendingSwitchAccountKey).toString();
+    if (!pendingSwitch.isEmpty())
+    {
+        mSettings->remove(pendingSwitchAccountKey);
+        mSettings->beginGroup(pendingSwitch);
+        const QString session = mSettings->value(sessionKey).toString();
+        mSettings->endGroup();
+        if (!session.isEmpty())
+        {
+            mSettings->setValue(currentAccountKey, pendingSwitch);
+            mSettings->setValue(sessionKey, session);
+        }
+        mSettings->sync();
+    }
 
     const bool pendingGuest = mSettings->value(pendingGuestLoginKey, false).toBool();
     if (pendingGuest)
@@ -3298,8 +3315,7 @@ void Preferences::runAtSettingsRoot(const std::function<void()>& fn)
     QString restoreTo;
     if (!mSettings->isGroupEmpty())
     {
-        // Go back to the group that was open, not to currentAccountKey: once a switch is prepared
-        // that key already names the next account, and this session must not write into its group.
+        // Go back to the group that was open, which is not always the one currentAccountKey names.
         restoreTo = mSettings->plainGroup();
         mSettings->endGroup();
         if (restoreTo.isEmpty())
@@ -3347,10 +3363,7 @@ QStringList Preferences::savedAccountEmails()
         }
         if (!haveCurrent)
         {
-            if (stored.size() >= MAX_SAVED_ACCOUNTS)
-            {
-                stored.removeFirst();
-            }
+            // Shown on top of a full list too: no saved account is dropped to make room.
             stored.prepend(current);
         }
     }
@@ -3366,22 +3379,47 @@ void Preferences::rememberSavedAccount(const QString& email)
     QMutexLocker locker(&mutex);
     runAtSettingsRoot([&]() {
         QStringList stored = readSavedAccounts();
-        bool already = false;
-        for (const QString& storedEmail: stored)
+        int at = -1;
+        for (int i = 0; i < stored.size(); ++i)
         {
-            if (QString::compare(storedEmail, email, Qt::CaseInsensitive) == 0)
+            if (QString::compare(stored.at(i), email, Qt::CaseInsensitive) == 0)
             {
-                already = true;
+                at = i;
                 break;
             }
         }
-        if (!already)
+        if (at < 0)
         {
+            // A full list stays as it is: making room would forget the oldest account unasked.
+            if (stored.size() >= MAX_SAVED_ACCOUNTS)
+            {
+                return;
+            }
             stored.append(email);
         }
-        while (stored.size() > MAX_SAVED_ACCOUNTS)
+        else if (stored.at(at) != email)
         {
-            stored.removeFirst();
+            // Group names are case sensitive, and the account's settings and session live in the
+            // group named as it logged in. Keep that spelling in the list, and move a password
+            // stored under the other spelling so none is left where the list no longer points.
+            const QString oldSpelling = stored.at(at);
+            stored[at] = email;
+
+            mSettings->beginGroup(oldSpelling);
+            const QString oldPassword = mSettings->value(accountPasswordKey).toString();
+            mSettings->remove(sessionKey);
+            mSettings->remove(accountPasswordKey);
+            mSettings->endGroup();
+
+            if (!oldPassword.isEmpty())
+            {
+                mSettings->beginGroup(email);
+                if (mSettings->value(accountPasswordKey).toString().isEmpty())
+                {
+                    mSettings->setValue(accountPasswordKey, oldPassword);
+                }
+                mSettings->endGroup();
+            }
         }
         writeSavedAccounts(stored);
         mSettings->sync();
@@ -3496,12 +3534,10 @@ QString Preferences::sessionForAccount(const QString& email)
     QMutexLocker locker(&mutex);
     QString session;
     runAtSettingsRoot([&]() {
-        if (mSettings->containsGroup(email))
-        {
-            mSettings->beginGroup(email);
-            session = mSettings->value(sessionKey).toString();
-            mSettings->endGroup();
-        }
+        // Reading does not create the group, so there is no need to look for it first.
+        mSettings->beginGroup(email);
+        session = mSettings->value(sessionKey).toString();
+        mSettings->endGroup();
     });
     return session;
 }
@@ -3537,12 +3573,9 @@ QString Preferences::accountPassword(const QString& email)
     QMutexLocker locker(&mutex);
     QString password;
     runAtSettingsRoot([&]() {
-        if (mSettings->containsGroup(email))
-        {
-            mSettings->beginGroup(email);
-            password = mSettings->value(accountPasswordKey).toString();
-            mSettings->endGroup();
-        }
+        mSettings->beginGroup(email);
+        password = mSettings->value(accountPasswordKey).toString();
+        mSettings->endGroup();
     });
     return password;
 }
@@ -3771,11 +3804,14 @@ void Preferences::prepareSwitchToAccount(const QString& email)
             // log in with the stored password.
             mSettings->setValue(pendingGuestLoginKey, true);
             mSettings->setValue(pendingLoginEmailKey, email);
+            mSettings->remove(pendingSwitchAccountKey);
         }
         else
         {
-            mSettings->setValue(currentAccountKey, email);
-            mSettings->setValue(sessionKey, session);
+            // Only noted here; initialize() makes it the current account at the next start.
+            // Changing currentAccountKey now would send what this session still writes while it
+            // shuts down into the next account's group.
+            mSettings->setValue(pendingSwitchAccountKey, email);
             mSettings->setValue(pendingGuestLoginKey, false);
             mSettings->setValue(pendingLoginEmailKey, QString());
         }
@@ -3794,6 +3830,7 @@ void Preferences::prepareAddAccount()
             mSettings->setValue(previousAccountKey, leaving);
         }
         mSettings->setValue(pendingGuestLoginKey, true);
+        mSettings->remove(pendingSwitchAccountKey);
         mSettings->setValue(switcherLoginKey, true);
         mSettings->sync();
     });

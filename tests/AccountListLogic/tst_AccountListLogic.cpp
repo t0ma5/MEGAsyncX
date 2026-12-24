@@ -143,6 +143,129 @@ private slots:
         QVERIFY(AccountListLogic::nextWithFreeSpace(QStringList(), QString(), map, 10).isEmpty());
     }
 
+    void nextWithFreeSpaceSkipsUnusable()
+    {
+        const QStringList emails{QStringLiteral("a"),
+                                 QStringLiteral("b"),
+                                 QStringLiteral("full"),
+                                 QStringLiteral("c")};
+        AccountStorageMap map;
+        map.insert(QStringLiteral("a"), storage(0, 100));
+        map.insert(QStringLiteral("b"), storage(0, 100));
+        map.insert(QStringLiteral("full"), storage(99, 100));
+        map.insert(QStringLiteral("c"), storage(0, 100));
+
+        QStringList asked;
+        const auto notB = [&asked](const QString& email)
+        {
+            asked.append(email);
+            return email != QStringLiteral("b");
+        };
+        QCOMPARE(AccountListLogic::nextWithFreeSpace(emails, QStringLiteral("a"), map, 10, notB),
+                 QStringLiteral("c"));
+        // The check reads the settings file, so it must only run for accounts with free space.
+        QCOMPARE(asked, (QStringList{QStringLiteral("b"), QStringLiteral("c")}));
+
+        const auto none = [](const QString&)
+        {
+            return false;
+        };
+        QVERIFY(AccountListLogic::nextWithFreeSpace(emails, QStringLiteral("a"), map, 10, none)
+                    .isEmpty());
+    }
+
+    void decodeText_data()
+    {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::addColumn<QString>("expected");
+
+        const QString accented = QStringLiteral("p") + QChar(0x00E4) + QStringLiteral("ss");
+        const QString cyrillic = QString(QChar(0x043F)) + QChar(0x0430);
+
+        QTest::newRow("empty") << QByteArray() << QString();
+        QTest::newRow("ascii") << QByteArray("a@x.com:pw") << QStringLiteral("a@x.com:pw");
+        QTest::newRow("utf-8") << accented.toUtf8() << accented;
+        QTest::newRow("utf-8 cyrillic") << cyrillic.toUtf8() << cyrillic;
+        QTest::newRow("utf-8 with BOM") << QByteArray::fromHex("efbbbf") + accented.toUtf8()
+                                        << accented;
+        QTest::newRow("utf-16 LE") << QByteArray::fromHex("fffe7000e400") << accented.left(2);
+        QTest::newRow("utf-16 BE") << QByteArray::fromHex("feff007000e4") << accented.left(2);
+
+        // Files exported by older builds use the Windows code page.
+        const QByteArray legacy = QByteArray::fromHex("70e47373");
+        QTest::newRow("legacy code page") << legacy << QString::fromLocal8Bit(legacy);
+        // Ends in the middle of a UTF-8 sequence, so it is not UTF-8 either.
+        const QByteArray truncated = QByteArray::fromHex("70c3");
+        QTest::newRow("truncated utf-8") << truncated << QString::fromLocal8Bit(truncated);
+    }
+
+    void decodeText()
+    {
+        QFETCH(QByteArray, bytes);
+        QFETCH(QString, expected);
+        QCOMPARE(AccountListLogic::decodeText(bytes), expected);
+    }
+
+    void parseImportLine_data()
+    {
+        using Line = AccountListLogic::ImportLine;
+        QTest::addColumn<QString>("raw");
+        QTest::addColumn<int>("kind");
+        QTest::addColumn<QString>("email");
+        QTest::addColumn<QString>("password");
+
+        const QString email = QStringLiteral("a@x.com");
+        QTest::newRow("plain") << QStringLiteral("a@x.com:pw") << int(Line::Account) << email
+                               << QStringLiteral("pw");
+        QTest::newRow("colons in password")
+            << QStringLiteral("a@x.com:p:w:") << int(Line::Account) << email
+            << QStringLiteral("p:w:");
+        QTest::newRow("windows line end")
+            << QStringLiteral("a@x.com:pw\r") << int(Line::Account) << email
+            << QStringLiteral("pw");
+        QTest::newRow("spaces around line and email")
+            << QStringLiteral("  a@x.com :pw  ") << int(Line::Account) << email
+            << QStringLiteral("pw");
+        QTest::newRow("space at start of password")
+            << QStringLiteral("a@x.com: pw") << int(Line::Account) << email
+            << QStringLiteral(" pw");
+        QTest::newRow("empty") << QString() << int(Line::Ignored) << QString() << QString();
+        QTest::newRow("blank") << QStringLiteral(" \t\r") << int(Line::Ignored) << QString()
+                               << QString();
+        QTest::newRow("comment") << QStringLiteral("  # a@x.com:pw") << int(Line::Ignored)
+                                 << QString() << QString();
+    }
+
+    void parseImportLine()
+    {
+        QFETCH(QString, raw);
+        QFETCH(int, kind);
+        QFETCH(QString, email);
+        QFETCH(QString, password);
+
+        const auto line = AccountListLogic::parseImportLine(raw);
+        QCOMPARE(int(line.kind), kind);
+        QCOMPARE(line.email, email);
+        QCOMPARE(line.password, password);
+    }
+
+    void parseImportLineRejects()
+    {
+        using Line = AccountListLogic::ImportLine;
+        QCOMPARE(int(AccountListLogic::parseImportLine(QStringLiteral("a@x.com")).kind),
+                 int(Line::NotAnAccount));
+        QCOMPARE(int(AccountListLogic::parseImportLine(QStringLiteral(":pw")).kind),
+                 int(Line::NotAnAccount));
+
+        // The import report names the email in these two cases.
+        const auto noPassword = AccountListLogic::parseImportLine(QStringLiteral("a@x.com:"));
+        QCOMPARE(int(noPassword.kind), int(Line::NoPassword));
+        QCOMPARE(noPassword.email, QStringLiteral("a@x.com"));
+        const auto notAnEmail = AccountListLogic::parseImportLine(QStringLiteral("alice:pw"));
+        QCOMPARE(int(notAnEmail.kind), int(Line::NotAnEmail));
+        QCOMPARE(notAnEmail.email, QStringLiteral("alice"));
+    }
+
     void freeSpaceNeverNegative()
     {
         QCOMPARE(storage(30, 20).freeSpace(), 0LL);
